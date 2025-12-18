@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Engenharia e Vendas v3.0 - Lucro Real</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --preto: #1a1a1a; --branco: #ffffff; --vermelho: #d63031; --cinza: #f4f4f4; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--cinza); padding: 20px; color: var(--preto); font-size: 14px; }
+        .container { max-width: 1100px; margin: auto; background: var(--branco); border-top: 10px solid var(--vermelho); padding: 30px; box-shadow: 0 15px 35px rgba(0,0,0,0.3); }
+        .section { margin-bottom: 30px; border: 1px solid #ddd; padding: 20px; position: relative; background: #fff; }
+        .section-title { font-weight: bold; background: var(--preto); color: var(--branco); padding: 5px 15px; position: absolute; top: -15px; left: 15px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+        label { display: block; font-size: 10px; font-weight: bold; margin-bottom: 4px; color: #555; text-transform: uppercase; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ccc; margin-bottom: 10px; border-radius: 3px; font-size: 13px; }
+        input:disabled { background: #eee; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; }
+        .btn { padding: 12px; border: none; font-weight: bold; cursor: pointer; text-transform: uppercase; transition: 0.3s; font-size: 12px; }
+        .btn-main { background: var(--vermelho); color: var(--branco); width: 100%; font-size: 16px; margin-top: 10px; }
+        .btn-sec { background: var(--preto); color: var(--branco); }
+        .btn-save { background: #27ae60; color: white; }
+        .btn-export { background: #2980b9; color: white; }
+        .marquise-item { background: #f9f9f9; padding: 10px; margin-bottom: 5px; border-left: 5px solid var(--vermelho); display: flex; justify-content: space-between; align-items: center; }
+        #canvas-holder { position: absolute; left: -9999px; }
+        .resumo-financeiro { background: #1a1a1a; color: white; padding: 15px; margin-top: 20px; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1><span style="color:var(--vermelho)">PRO</span>ESTRUTURAS <small style="font-size: 12px; color: #666;">v3.0 Lucro Real</small></h1>
+
+    <div class="section" style="background: #f0f0f0;">
+        <span class="section-title">Gestão de Arquivos e Histórico</span>
+        <div class="grid">
+            <div style="grid-column: span 2;">
+                <label>Selecionar Orçamento Salvo</label>
+                <select id="listaHistorico" onchange="carregarDoBanco()"></select>
+            </div>
+            <button class="btn btn-save" onclick="salvarNoBanco()">Salvar Novo</button>
+            <button class="btn btn-sec" style="background:#c0392b" onclick="deletarDoBanco()">Excluir</button>
+        </div>
+        <div class="grid" style="margin-top: 10px;">
+            <button class="btn btn-export" onclick="exportarBackup()">Exportar Backup (.JSON)</button>
+            <label class="btn btn-sec" style="text-align:center; background: #8e44ad; line-height: 14px;">
+                Importar Backup <input type="file" id="importFile" style="display:none" onchange="importarBackup(event)">
+            </label>
+        </div>
+    </div>
+
+    <div class="section">
+        <span class="section-title">Dados do Cliente e Tributação</span>
+        <div class="grid">
+            <div><label>Cliente / Projeto</label><input type="text" id="cliente"></div>
+            <div><label>UF (Vento NBR 6123)</label><select id="estado"></select></div>
+            <div><label>ICMS Manual (%)</label><input type="number" id="aliqICMS" value="18" step="0.1"></div>
+            <div><label>PIS/COFINS (%)</label><input type="text" value="9.25" disabled></div>
+            <div><label>Margem Lucro (%)</label><input type="number" id="margem" value="20"></div>
+        </div>
+    </div>
+
+    <div class="section">
+        <span class="section-title">Geometria e Engenharia</span>
+        <div class="grid">
+            <div><label>Vão Livre (m)</label><input type="number" id="largura" value="20" onchange="calcModulos()"></div>
+            <div><label>Comprimento (m)</label><input type="number" id="comprimento" value="30" step="5" onchange="calcModulos()"></div>
+            <div><label>Pé Direito (m)</label><input type="number" id="pedireito" value="6"></div>
+            <div><label>Valor Hora Fabril (R$)</label><input type="number" id="valorHora" value="85"></div>
+        </div>
+        <div class="grid" style="margin-top: 20px; border-top: 1px solid #eee; padding-top: 15px;">
+            <div><label>Total Faixas (5m)</label><input type="text" id="totalModulos" disabled></div>
+            <div><label>Faixas Blackout</label><input type="number" id="qtdB" value="0" onchange="validarLonas()"></div>
+            <div><label>Faixas Translúcidas</label><input type="number" id="qtdT" value="0" onchange="validarLonas()"></div>
+        </div>
+    </div>
+
+    <div class="section">
+        <span class="section-title">Solo, Fixação e Acessórios</span>
+        <div class="grid">
+            <div><label>Tipo de Piso</label><select id="piso"><option value="concreto">Concreto</option><option value="asfalto">Asfalto</option><option value="terra">Terra Batida</option><option value="brita">Brita</option></select></div>
+            <div><label>Tipo de Fixação</label><select id="fixacao"><option value="inserto">Inserto Metálico</option><option value="quimico">Chumbador Químico</option><option value="estacamento">Estacamento</option></select></div>
+            <div><label>Exaustores (Un)</label><input type="number" id="exaustores" value="0"></div>
+            <div><label>Calhas (Lados)</label><select id="calhas"><option value="0">Sem Calha</option><option value="1">1 Lado</option><option value="2">2 Lados</option></select></div>
+        </div>
+    </div>
+
+    <div class="section">
+        <span class="section-title">Marquises e Avanços</span>
+        <div class="grid">
+            <select id="mTipo"><option value="Frontal">Frontal</option><option value="Lateral">Lateral</option></select>
+            <input type="number" id="mDim" placeholder="Dimensão (m)">
+            <button class="btn btn-sec" onclick="addMarq()">Adicionar Marquise</button>
+        </div>
+        <div id="listaM" style="margin-top:15px"></div>
+    </div>
+
+    <div class="grid">
+        <button class="btn btn-main" onclick="processar(true)">Gerar Proposta Comercial</button>
+        <button class="btn btn-sec" onclick="processar(false)">Gerar Memorial de Engenharia</button>
+    </div>
+</div>
+
+<div id="canvas-holder"><canvas id="graficoEsforcos"></canvas></div>
+
+<script>
+    // DATA & CONSTANTS
+    const VENTOS = {"AC":30,"AL":30,"AP":30,"AM":30,"BA":30,"CE":30,"DF":35,"ES":35,"GO":35,"MA":30,"MT":35,"MS":40,"MG":35,"PA":30,"PB":30,"PR":45,"PE":30,"PI":30,"RJ":40,"RN":30,"RS":45,"RO":35,"RR":30,"SC":45,"SP":40,"SE":30,"TO":35};
+    const TABELA_PRECOS = { aco_kg: 14.80, lonaB: 68, lonaT: 54, fix: {inserto:190, quimico:390, estacamento:750}, exaustor: 1100, calha_m: 98 };
+    let marquises = [];
+    let db;
+
+    // DATABASE INIT
+    const request = indexedDB.open("ProEstruturasDB", 2);
+    request.onupgradeneeded = e => {
+        db = e.target.result;
+        if (!db.objectStoreNames.contains("orcamentos")) db.createObjectStore("orcamentos", { keyPath: "id", autoIncrement: true });
+    };
+    request.onsuccess = e => { db = e.target.result; atualizarHistorico(); };
+
+    // UI LOGIC
+    const selEst = document.getElementById('estado');
+    Object.keys(VENTOS).sort().forEach(uf => selEst.innerHTML += `<option value="${uf}">${uf}</option>`);
+
+    function calcModulos() {
+        const c = parseFloat(document.getElementById('comprimento').value) || 0;
+        document.getElementById('totalModulos').value = Math.ceil(c / 5);
+        validarLonas();
+    }
+
+    function validarLonas() {
+        const t = parseInt(document.getElementById('totalModulos').value);
+        const soma = (parseInt(document.getElementById('qtdB').value)||0) + (parseInt(document.getElementById('qtdT').value)||0);
+        return soma === t;
+    }
+
+    function addMarq() {
+        const t = document.getElementById('mTipo').value, d = document.getElementById('mDim').value;
+        if(d) { marquises.push({t, d}); renderMarq(); }
+    }
+
+    function renderMarq() {
+        document.getElementById('listaM').innerHTML = marquises.map((m,i) => `<div class="marquise-item"><span>${m.t}: ${m.d}m</span> <button class="btn" style="background:red; color:white; padding:5px" onclick="marquises.splice(${i},1);renderMarq()">Remover</button></div>`).join('');
+    }
+
+    // CALCULATION ENGINE
+    function engine(L, C, vVento) {
+        const w = (0.613 * Math.pow(vVento, 2) * 5 * 1.3) / 1000; // kN/m
+        const mMax = (w * Math.pow(L, 2)) / 8;
+        const flechaL200 = (L / 200) * 100;
+        const pesoPortico = (8 + (mMax * 0.18)) * L;
+        const qtdPorticos = Math.ceil(C / 5) + 1;
+        const pesoTotalAco = (pesoPortico * qtdPorticos) * 1.30; // +30% secundários
+        return { w, mMax, flechaL200, pesoTotalAco, qtdPorticos };
+    }
+
+    async function processar(isComercial) {
+        if(!validarLonas()) return alert("A soma das faixas de lona está incorreta!");
+        
+        const L = parseFloat(document.getElementById('largura').value), C = parseFloat(document.getElementById('comprimento').value);
+        const vV = VENTOS[document.getElementById('estado').value];
+        const res = engine(L, C, vV);
+        
+        // CUSTOS DIRETOS
+        const moHoras = (res.pesoTotalAco / 12) + (marquises.length * 10);
+        const custoMO = moHoras * parseFloat(document.getElementById('valorHora').value);
+        const custoAco = res.pesoTotalAco * TABELA_PRECOS.aco_kg;
+        const custoLona = (L * 1.25 * 5) * (parseInt(document.getElementById('qtdB').value)*TABELA_PRECOS.lonaB + parseInt(document.getElementById('qtdT').value)*TABELA_PRECOS.lonaT);
+        const custoFix = res.qtdPorticos * 2 * TABELA_PRECOS.fix[document.getElementById('fixacao').value];
+        const custoExtra = (parseFloat(document.getElementById('exaustores').value) * TABELA_PRECOS.exaustor) + (C * parseFloat(document.getElementById('calhas').value) * TABELA_PRECOS.calha_m);
+        
+        const custoDiretoTotal = custoAco + custoLona + custoMO + custoFix + custoExtra + (marquises.length * 2500);
+
+        // TRIBUTAÇÃO LUCRO REAL (GROSS-UP)
+        const aliqICMS = parseFloat(document.getElementById('aliqICMS').value) / 100;
+        const aliqPISCOFINS = 0.0925;
+        const aliqMargem = parseFloat(document.getElementById('margem').value) / 100;
+        
+        const divisor = 1 - (aliqICMS + aliqPISCOFINS + aliqMargem);
+        const precoVenda = custoDiretoTotal / divisor;
+
+        // PDF GENERATION
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+
+        // Estilo Cabeçalho
+        doc.setFillColor(26,26,26); doc.rect(0,0,210,40,'F');
+        doc.setTextColor(255); doc.setFontSize(20);
+        doc.text(isComercial ? "PROPOSTA COMERCIAL" : "MEMORIAL TÉCNICO", 20, 25);
+        
+        doc.setTextColor(0); doc.setFontSize(10);
+        doc.text(`Cliente: ${document.getElementById('cliente').value}`, 20, 55);
+        doc.text(`Dimensões: ${L}m x ${C}m (Área: ${L*C}m²)`, 20, 62);
+
+        if(isComercial) {
+            doc.setFont("helvetica","bold");
+            doc.text("DETALHAMENTO FINANCEIRO", 20, 80);
+            doc.setFont("helvetica","normal");
+            doc.text(`- Valor Total da Obra: R$ ${precoVenda.toLocaleString('pt-BR', {minimumFractionDigits:2})}`, 20, 88);
+            doc.text(`- ICMS Incluso (${(aliqICMS*100).toFixed(1)}%): R$ ${(precoVenda*aliqICMS).toLocaleString('pt-BR')}`, 20, 94);
+            doc.text(`- PIS/COFINS Incluso (9,25%): R$ ${(precoVenda*aliqPISCOFINS).toLocaleString('pt-BR')}`, 20, 100);
+            doc.text(`- Prazo Estimado: ${document.getElementById('prazo').value} dias úteis`, 20, 110);
+        } else {
+            doc.setFont("helvetica","bold");
+            doc.text("MEMORIAL DE CÁLCULO E MATERIAIS", 20, 80);
+            doc.setFont("helvetica","normal");
+            doc.text(`- Peso Estimado de Aço: ${res.pesoTotalAco.toFixed(0)} kg`, 20, 88);
+            doc.text(`- Esforço de Vento (kN/m): ${res.w.toFixed(2)}`, 20, 94);
+            doc.text(`- Momento Fletor (kNm): ${res.mMax.toFixed(2)}`, 20, 100);
+            doc.text(`- Flecha Máxima L/200: ${res.flechaL200.toFixed(2)} cm`, 20, 106);
+            
+            // Gráfico
+            const ctx = document.getElementById('graficoEsforcos').getContext('2d');
+            if(window.myChart) window.myChart.destroy();
+            window.myChart = new Chart(ctx, {
+                type:'line',
+                data:{ labels:[0,0.25,0.5,0.75,1].map(v=>(v*L).toFixed(1)+'m'), datasets:[{label:'Momento (kNm)', data:[0,0.75,1,0.75,0].map(v=>v*res.mMax), borderColor:'#d63031', fill:true}]},
+                options:{animation:false}
+            });
+            await new Promise(r => setTimeout(r, 600));
+            doc.addImage(document.getElementById('graficoEsforcos').toDataURL(), 'PNG', 20, 120, 170, 80);
+        }
+
+        doc.save(`${isComercial?'Proposta':'Memorial'}_${document.getElementById('cliente').value}.pdf`);
+    }
+
+    // DB FUNCTIONS
+    function salvarNoBanco() {
+        const trans = db.transaction(["orcamentos"],"readwrite"), store = trans.objectStore("orcamentos");
+        const item = { 
+            cliente: document.getElementById('cliente').value, 
+            data: new Date().toLocaleString(),
+            largura: document.getElementById('largura').value,
+            comprimento: document.getElementById('comprimento').value,
+            aliqICMS: document.getElementById('aliqICMS').value,
+            margem: document.getElementById('margem').value,
+            estado: document.getElementById('estado').value,
+            pedireito: document.getElementById('pedireito').value,
+            valorHora: document.getElementById('valorHora').value,
+            qtdB: document.getElementById('qtdB').value,
+            qtdT: document.getElementById('qtdT').value,
+            piso: document.getElementById('piso').value,
+            fixacao: document.getElementById('fixacao').value,
+            exaustores: document.getElementById('exaustores').value,
+            calhas: document.getElementById('calhas').value,
+            marquises: marquises
+        };
+        store.add(item);
+        trans.oncomplete = () => { alert("Salvo no Histórico!"); atualizarHistorico(); };
+    }
+
+    function atualizarHistorico() {
+        const sel = document.getElementById('listaHistorico');
+        sel.innerHTML = '<option value="">-- Ver Orçamentos Salvos --</option>';
+        db.transaction("orcamentos").objectStore("orcamentos").openCursor().onsuccess = e => {
+            const c = e.target.result;
+            if(c) { sel.innerHTML += `<option value="${c.value.id}">${c.value.data} - ${c.value.cliente}</option>`; c.continue(); }
+        };
+    }
+
+    function carregarDoBanco() {
+        const id = parseInt(document.getElementById('listaHistorico').value);
+        if(!id) return;
+        db.transaction("orcamentos").objectStore("orcamentos").get(id).onsuccess = e => {
+            const d = e.target.result;
+            Object.keys(d).forEach(k => { if(document.getElementById(k)) document.getElementById(k).value = d[k]; });
+            marquises = d.marquises || [];
+            renderMarq(); calcModulos();
+        };
+    }
+
+    function deletarDoBanco() {
+        const id = parseInt(document.getElementById('listaHistorico').value);
+        if(id && confirm("Excluir?")) db.transaction(["orcamentos"],"readwrite").objectStore("orcamentos").delete(id).onsuccess = () => location.reload();
+    }
+
+    function exportarBackup() {
+        db.transaction("orcamentos").objectStore("orcamentos").getAll().onsuccess = e => {
+            const link = document.createElement("a");
+            link.href = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(e.target.result));
+            link.download = "backup_galpoes.json";
+            link.click();
+        };
+    }
+
+    function importarBackup(e) {
+        const reader = new FileReader();
+        reader.onload = ev => {
+            const dados = JSON.parse(ev.target.result);
+            const trans = db.transaction(["orcamentos"],"readwrite");
+            dados.forEach(d => { delete d.id; trans.objectStore("orcamentos").add(d); });
+            trans.oncomplete = () => { alert("Importado!"); atualizarHistorico(); };
+        };
+        reader.readAsText(e.target.files[0]);
+    }
+
+    window.onload = () => { calcModulos(); };
+</script>
+</body>
+</html>
